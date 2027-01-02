@@ -1074,7 +1074,12 @@
     // 解析通道，跳过）→ 布局里写的静态色 → 调用方给的默认色。
     const monetRef = typeof key?.[monetKey] === "string" ? key[monetKey].trim() : "";
     if (monetRef.startsWith("theme:")) {
-      const token = monetRef.slice("theme:".length);
+      let token = monetRef.slice("theme:".length);
+      // role.<用途>.<通用颜色>：网页拿不到各主题的用途配色，按 app 的回退规则取通用颜色。
+      if (token.startsWith("role.")) {
+        const parts = token.split(".");
+        token = parts.length === 3 && parts[1].trim() ? parts[2] : "";
+      }
       if (themeColorTokens.includes(token) || Object.hasOwn(themeOptionalColorLabels, token)) {
         if (key?.type === "BackspaceKey" && token === "altKeyTextColor" && currentThemeEntry()?.colors?.backspaceKeyTextColor != null) return resolveThemeTokenColor("backspaceKeyTextColor");
         if (key?.type === "BackspaceKey" && token === "altKeyIconColor" && currentThemeEntry()?.colors?.backspaceKeyIconColor != null) return resolveThemeTokenColor("backspaceKeyIconColor");
@@ -7983,7 +7988,7 @@
     const type = typeof step.type === "string" ? step.type : "tap";
     const source = deepClone(step);
     if (type === "layer") return { type, keys: [{ keyType: "fcitx", code: normalizeLayerMode(step.mode) }], text: String(step.target || ""), source };
-    if (type === "text") return { type, keys: [], text: String(step.text || ""), source };
+    if (type === "text") return { type, keys: [], text: String(step.text || ""), directText: String(step.directText ?? ""), source };
     if (type === "edit") return { type, keys: [{ keyType: "fcitx", code: String(step.action || "copy") }], text: "", source };
     if (type === "app") {
       let resolved;
@@ -8055,6 +8060,7 @@
 
   function normalizeStepForType(step, nextType) {
     step.type = nextType;
+    if (nextType !== "text") delete step.directText;
     const keys = sanitizeMacroKeys(step.keys);
     if (nextType === "edit") {
       const prev = String(keys[0]?.code || "");
@@ -8222,6 +8228,13 @@
       input.value = step.text || "";
       input.addEventListener("input", () => { step.text = input.value; });
       body.appendChild(input);
+      const direct = document.createElement("input");
+      direct.className = "macro-chip-select";
+      direct.setAttribute("aria-label", "直录模式文本（可选）");
+      direct.placeholder = "直录模式文本（可选）";
+      direct.value = step.directText || "";
+      direct.addEventListener("input", () => { step.directText = direct.value; });
+      body.appendChild(direct);
       body.appendChild(deleteBtn);
       return;
     }
@@ -8544,12 +8557,12 @@
       const source = step.source || {};
       if (source.type) {
         const original = normalizeMacroStepsForSave([parseMacroStep(source)])[0];
-        const signature = (value) => JSON.stringify([value.type, value.keys || [], value.text || ""]);
+        const signature = (value) => JSON.stringify([value.type, value.keys || [], value.text || "", value.directText || ""]);
         if (signature(original) === signature(step) && (type !== "shortcut" || Array.isArray(source.modifiers))) return deepClone(source);
       }
-      const known = new Set(["type", "keys", "text", "action", "id", "command", "container", "mode", "target", "key", "modifier", "modifiers"]);
+      const known = new Set(["type", "keys", "text", "directText", "action", "id", "command", "container", "mode", "target", "key", "modifier", "modifiers"]);
       const extra = Object.fromEntries(Object.entries(source).filter(([key]) => !known.has(key)));
-      if (type === "text") return { ...extra, type: "text", text: step.text || "" };
+      if (type === "text") return { ...extra, type: "text", text: step.text || "", ...(step.directText ? { directText: step.directText } : {}) };
       if (type === "edit") return { ...extra, type: "edit", action: step.keys?.[0]?.code || "copy" };
       if (type === "app") return { ...extra, type: "app", id: step.keys?.[0]?.code || source.id || "theme" };
       if (type === "layer") return { ...extra, type: "layer", mode: normalizeLayerMode(step.keys?.[0]?.code), target: step.text || "" };
@@ -8627,8 +8640,13 @@
       const themeSel = row.querySelector(".color-theme-select");
       const monetSel = row.querySelector(".color-monet-select");
       const customInput = row.querySelector(".color-custom-input");
-      if (themeToken && themeColorTokens.includes(themeToken)) themeSel.value = themeToken;
-      if (monetToken && monetResourceIds.includes(monetToken)) monetSel.value = monetToken;
+      // 默认键盘使用 role.* 引用；不在候选里的当前值必须补成选项，
+      // 否则下拉框回落到第一项，一保存就改掉原来的颜色。
+      [[themeSel, themeToken], [monetSel, monetToken]].forEach(([select, token]) => {
+        if (!token) return;
+        if (![...select.options].some((option) => option.value === token)) select.add(new Option(`${token}（当前值）`, token));
+        select.value = token;
+      });
       modeSel.value = mode;
       const syncState = () => {
         const m = modeSel.value;
