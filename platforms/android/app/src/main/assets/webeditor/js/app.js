@@ -10309,7 +10309,9 @@
     if (!window.lzma_wasm || typeof window.lzma_wasm.compress !== "function") {
       throw new Error("LZMA-Wasm 压缩器未加载");
     }
-    const levels = [9, 6, 3, 1];
+    // 手机端 LayoutQrTransferCodec 只给解码器 4 MiB 内存，文件头声明的字典更大就会拒收；
+    // 3 级起字典就是 4 MiB 以上，加上固定开销必然超限，所以最高只能用 2 级（2 MiB）。
+    const levels = [2, 1, 0];
     let lastError = null;
     for (const level of levels) {
       try {
