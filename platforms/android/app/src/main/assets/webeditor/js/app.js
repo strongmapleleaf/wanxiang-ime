@@ -12149,6 +12149,17 @@
 
   async function loadKeyboardSelection(layoutId) {
     if (!layoutId) return;
+    // 撤销不会跨键盘恢复布局，切换后未保存的修改就找不回来了，所以先确认。
+    const unsaved = state.imeLayoutId && layoutId !== state.imeLayoutId &&
+      (layoutHasChanges() || state.layoutUppercaseLetters !== state.initialLayoutUppercaseLetters);
+    if (unsaved) {
+      const current = keyboardLibraryLayouts().find(layout => layout.id === state.imeLayoutId);
+      const name = current ? keyboardLayoutLabel(current) : state.imeLayoutId;
+      if (!confirm(`「${name}」有未保存的修改，切换键盘会丢失这些修改。仍要切换？`)) {
+        renderKeyboardSelectors();
+        return;
+      }
+    }
     try {
       await loadLayoutFromIme(layoutId);
     } catch (e) {
@@ -12320,6 +12331,11 @@
       throw new Error("当前只能保存一个键盘，请导入单键盘 JSON 或使用键盘库导入");
     }
     const { json } = currentLayoutQrPayload();
+    // 与 app 的 KeyboardLibraryStore.validContent 一致：不接受没有行或含空行的键盘。
+    const rows = unwrapRows(JSON.parse(json).default);
+    if (!rows.length) throw new Error("键盘没有任何行，请先新增行和按键");
+    const emptyRow = rows.findIndex(row => !row.length);
+    if (emptyRow >= 0) throw new Error(`第 ${emptyRow + 1} 行没有按键，请添加按键或删除这一行`);
     const uppercaseLetters = state.layoutUppercaseLetters;
     const body = { profile, json };
     if (imeLayoutSupportsUppercase && uppercaseLetters !== state.initialLayoutUppercaseLetters) {
