@@ -102,6 +102,12 @@ object ImeWebEditorBridgeServer {
      */
     private const val MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024
 
+    /**
+     * Theme packages contain the original wallpaper and its crop, so they get the same limit as
+     * theme imports on the phone and the editor's own ZIP export. Paired clients only.
+     */
+    private const val MAX_THEME_PACKAGE_BYTES = 16 * 1024 * 1024
+
     @Volatile
     private var ioExecutor: ThreadPoolExecutor = newIoExecutor()
 
@@ -238,7 +244,7 @@ object ImeWebEditorBridgeServer {
         socket.soTimeout = 10_000
         val input = BufferedInputStream(socket.getInputStream())
         val output = BufferedOutputStream(socket.getOutputStream())
-        val request = parseRequest(input) ?: return writeResponse(output, 400, "Bad Request", "text/plain", "bad request")
+        val request = parseRequest(input, ::maxBodyBytes) ?: return writeResponse(output, 400, "Bad Request", "text/plain", "bad request")
         val active = session?.takeIf { running.get() }
             ?: return writeResponse(output, 503, "Service Unavailable", "text/plain", "bridge stopped")
         val path = request.path.substringBefore('?')
@@ -270,7 +276,7 @@ object ImeWebEditorBridgeServer {
                 413,
                 "Payload Too Large",
                 "text/plain",
-                "request body exceeds ${MAX_REQUEST_BODY_BYTES} bytes"
+                "request body exceeds ${maxBodyBytes(request.method, request.path, request.headers)} bytes"
             )
         }
         if (request.method == "OPTIONS") {
@@ -1069,11 +1075,23 @@ object ImeWebEditorBridgeServer {
         val path: String,
         val body: ByteArray?,
         val headers: Map<String, String>,
-        /** True when the declared Content-Length exceeded [MAX_REQUEST_BODY_BYTES]. */
+        /** True when the declared Content-Length exceeded [maxBodyBytes]. */
         val payloadTooLarge: Boolean = false
     )
 
-    private fun parseRequest(input: InputStream): HttpRequest? {
+    private fun maxBodyBytes(method: String, path: String, headers: Map<String, String>): Int {
+        val themePackage = method == "PUT" && path.substringBefore('?') == "/api/v1/theme/package"
+        return if (themePackage && session?.access?.authenticated(headers) == true) {
+            MAX_THEME_PACKAGE_BYTES
+        } else {
+            MAX_REQUEST_BODY_BYTES
+        }
+    }
+
+    private fun parseRequest(
+        input: InputStream,
+        maxBody: (method: String, path: String, headers: Map<String, String>) -> Int
+    ): HttpRequest? {
         val headerBytes = ByteArrayOutputStream()
         var matched = 0
         while (true) {
@@ -1106,7 +1124,7 @@ object ImeWebEditorBridgeServer {
         // Never allocate from an attacker-controlled Content-Length: the header itself is
         // capped at 64KB above, but the body used to be allocated at whatever size the client
         // claimed. The payloads here are layout/theme JSON, so a few MB is generous.
-        if (contentLength > MAX_REQUEST_BODY_BYTES) {
+        if (contentLength > maxBody(method, path, headers)) {
             Timber.w("Web editor bridge rejected a $contentLength byte body")
             return HttpRequest(method = method, path = path, body = null, headers = headers, payloadTooLarge = true)
         }
