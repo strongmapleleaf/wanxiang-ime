@@ -1,5 +1,6 @@
 #include "WeaselPanel.h"
 #include <WeaselUI.h>
+#include <WanxiangBehavior.h>
 
 namespace weasel {
 // ----------------------------------------------------------------------------
@@ -58,15 +59,8 @@ void UI::Update(const Context& ctx, const Status& status) {
     return;
   ctx_ = ctx;
   status_ = status;
-  if (style_.candidate_abbreviate_length > 0) {
-    for (auto& c : ctx_.cinfo.candies) {
-      if (c.str.length() > (size_t)style_.candidate_abbreviate_length) {
-        c.str =
-            c.str.substr(0, (size_t)style_.candidate_abbreviate_length - 1) +
-            L"..." + c.str.substr(c.str.length() - 1);
-      }
-    }
-  }
+  for (auto& c : ctx_.cinfo.candies)
+    behavior::AbbreviateCandidate(c.str, style_.candidate_abbreviate_length);
   Refresh();
 }
 void UI::Refresh() {

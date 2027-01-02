@@ -137,6 +137,10 @@ final class SquirrelConfig {
       guard has(section: "preset_color_schemes/\(id)") else { continue }
       result.append(Scheme(id: id, name: getString("preset_color_schemes/\(id)/name") ?? id))
     }
+    // AppKit supplies this palette. Keep an existing name from an older patch.
+    if !result.contains(where: { $0.id == "native" }) {
+      result.append(Scheme(id: "native", name: "系统配色"))
+    }
     var recommended: [String] = []
     var order = RimeConfigIterator()
     if rimeAPI.config_begin_list(&order, &config, "wanxiang_preset_order") {

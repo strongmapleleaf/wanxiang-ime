@@ -130,7 +130,7 @@ class Text {
     PangoFontDescription *font = pango_font_description_new();
     double scale;
 public:
-    Text(cairo_t *c, const std::string &family, double scale)
+    Text(cairo_t *c, const std::string &family, double scale, bool paragraphs = false)
         : layout(pango_cairo_create_layout(c)), scale(scale) {
         // The compositor may move this ARGB surface onto another display.
         // Do not bake a particular LCD subpixel order into its glyphs.
@@ -139,8 +139,12 @@ public:
         pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
         cairo_font_options_destroy(options);
         pango_font_description_set_family(font, (family.empty() ? defaultFontFamily() : family).c_str());
-        pango_layout_set_single_paragraph_mode(layout, true);
-        pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+        if (paragraphs) {
+            pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+        } else {
+            pango_layout_set_single_paragraph_mode(layout, true);
+            pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+        }
     }
     ~Text() { g_object_unref(layout); pango_font_description_free(font); }
     int measure(const std::string &s, int size, int limit = -1) {
@@ -153,12 +157,16 @@ public:
         pango_layout_get_pixel_size(layout, &w, nullptr);
         return w;
     }
+    int height() const {
+        int h;
+        pango_layout_get_pixel_size(layout, nullptr, &h);
+        return h;
+    }
     void draw(cairo_t *c, Rect box, const std::string &s, int size, int ink,
               bool center = false, int cursor = -1) {
         if (box.w <= 0 || s.empty()) return;
         const int w = measure(s, size, box.w);
-        int h;
-        pango_layout_get_pixel_size(layout, nullptr, &h);
+        const int h = height();
         const auto snap = [this](double v) { return std::round(v * scale) / scale; };
         const double x = snap(box.x + (center ? (box.w - w) / 2. : 0));
         cairo_save(c);
@@ -258,6 +266,28 @@ int themeIndex(std::string_view option) {
     return -1;
 }
 
+// Resolve on a settings change only. A Windows code-point mapping in a
+// shared font list must not suppress the ordinary families that follow it.
+static std::string panelFamily(std::string_view list) {
+    std::string result;
+    while (!list.empty()) {
+        const auto end = list.find(',');
+        const auto item = list.substr(0, end);
+        list.remove_prefix(end == list.npos ? list.size() : end + 1);
+        const auto start = item.find_first_not_of(" \r\n\t");
+        if (start == item.npos || item.find(':') != item.npos) continue;
+        const std::string name(item.substr(start, item.find_last_not_of(" \r\n\t") - start + 1));
+        // Generic aliases are resolved by Fontconfig and may not be enumerated.
+        if (name != "sans-serif" && name != "serif" && name != "monospace" &&
+            name != "system-ui" &&
+            !pango_font_map_get_family(pango_cairo_font_map_get_default(), name.c_str()))
+            continue;
+        if (!result.empty()) result += ',';
+        result += name;
+    }
+    return result;
+}
+
 static Appearance resolveAppearance(YAML::Node &doc, const std::string &id) {
     try {
         const auto platform = doc["platform"]["linux"]["style"];
@@ -301,6 +331,13 @@ static Appearance resolveAppearance(YAML::Node &doc, const std::string &id) {
             };
             const auto percent = style["vertical_width_percent"].as<double>(0);
             if (percent >= 100 && percent <= 200) result.verticalWidthPercent = int(std::round(percent));
+            const auto family = [&](const char *key, std::string &target) {
+                if (const auto name = style[key]; name && name.IsScalar())
+                    target = panelFamily(name.Scalar());
+            };
+            family("font_face", result.family);
+            family("label_font_face", result.labelFamily);
+            family("comment_font_face", result.commentFamily);
             size("label_font_point", result.label);
             size("comment_font_point", result.comment);
             result.markText = style["mark_text"].as<std::string>(result.markText);
@@ -454,7 +491,10 @@ static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineA
     const int cols = vertical ? (n + slots - 1) / slots :
                      m.emoji ? slots : std::min(n, slots);
     const int rows = vertical ? std::min(n, slots) : (n + slots - 1) / slots;
-    const bool footer = n && (vertical || m.emoji || rows > 1 || maxWidth < buttons + cols * 45);
+    const bool paragraphs = !m.emoji && std::any_of(m.main.begin(), m.main.end(),
+        [](const Word &a) { return a.text.find_first_of("\r\n") != std::string::npos; });
+    const bool footer = n && (vertical || m.emoji || paragraphs || rows > 1 ||
+                              maxWidth < buttons + cols * 45);
     const int gutter = footer ? 0 : buttons;
     const int side = m.forget ? 1 : m.aux.size();
     const bool haveStrip = side || !m.tips.empty();
@@ -465,21 +505,38 @@ static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineA
     auto *scratch = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_surface_set_device_scale(scratch, scale, scale);
     auto *measure = cairo_create(scratch);
-    Text text(measure, m.style.family, scale);
+    const auto &family = m.style.family.empty() ? appearance.family : m.style.family;
+    Text text(measure, family, scale);
+    Text words(measure, family, scale, true);
+    std::optional<Text> labelFont, commentFont;
+    auto role = [&](std::optional<Text> &font, const std::string &name) -> Text & {
+        if (name.empty() || name == family) return text;
+        return font.emplace(measure, name, scale);
+    };
+    auto &labels = role(labelFont, appearance.labelFamily);
+    auto &comments = role(commentFont, appearance.commentFamily);
     cairo_destroy(measure);
     cairo_surface_destroy(scratch);
     const auto column = [&](int i) { return vertical ? i / slots : i % slots; };
     const auto rowAt = [&](int i) { return vertical ? i % slots : i / slots; };
     const int markWidth = (p.mark >> 24) && !appearance.markText.empty() && !m.emoji
         ? text.measure(appearance.markText, font) + 3 : 0;
+    // Bound individual words, not the entire page. Pango's unconstrained
+    // paragraph width is the longest line, including its indentation.
+    struct Cell {
+        int mark = 0, label = 0, natural = 0, room = 0, height = 0;
+    };
+    std::vector<Cell> cells(n);
     std::vector<int> widths(cols, m.emoji ? row : 0);
-    for (int i = 0; i < n; ++i) {
-        auto &a = m.main[i];
-        if (m.emoji) continue;
-        const int length = text.measure(a.text, font) + 22 +
-            (a.index == m.highlight ? markWidth : 0) +
-            (a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6) +
-            (a.comment.empty() ? 0 : text.measure(a.comment, commentSize) + 6);
+    for (int i = 0; !m.emoji && i < n; ++i) {
+        const auto &a = m.main[i];
+        auto &cell = cells[i];
+        cell.mark = !m.focused && a.index == m.highlight ? markWidth : 0;
+        cell.label = a.label.empty() ? 0 : labels.measure(a.label, labelSize) + 6;
+        cell.height = row;
+        cell.natural = words.measure(a.text, font);
+        const int length = std::min(cell.natural, font * 24) + 22 + cell.mark + cell.label +
+            (a.comment.empty() ? 0 : comments.measure(a.comment, commentSize) + 6);
         auto &w = widths[column(i)];
         w = std::max(w, length);
     }
@@ -489,7 +546,26 @@ static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineA
     }
     fit(widths, maxWidth - gutter - 10);
     int bodyW = n ? std::max(buttons + 10, sum(widths) + gutter + 10) : 0;
-    const int bodyH = n ? rows * row + 10 + (footer ? 33 : 0) : 0;
+    // Fitting columns can introduce soft breaks. Use the final text box for
+    // both shaping and painting; a tall cell only grows its own row.
+    std::vector<int> heights(rows, row);
+    for (int i = 0; !m.emoji && i < n; ++i) {
+        auto &cell = cells[i];
+        int room = widths[column(i)] - 17;
+        if (cell.mark + font > room) cell.mark = 0;
+        room -= cell.mark;
+        if (cell.label + font > room) cell.label = 0;
+        cell.room = std::max(1, room - cell.label);
+        if (cell.natural <= cell.room && !paragraphs) continue;
+        if (m.main[i].text.empty()) continue;
+        words.measure(m.main[i].text, font, cell.room);
+        cell.height = std::max(row, words.height() + 12);
+        auto &h = heights[rowAt(i)];
+        h = std::max(h, cell.height);
+    }
+    const int contentHeight = sum(heights);
+    const int padding = 10 + (footer ? 33 : 0);
+    int bodyH = n ? contentHeight + padding : 0;
     std::vector<int> groupWidths;
     for (auto &name : m.groups) groupWidths.push_back(text.measure(name, small) + 16);
     if (!groupWidths.empty()) {
@@ -545,6 +621,31 @@ static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineA
         }
         f.body = {0, header, bodyW, bodyH};
     }
+    // Keep the code, auxiliary strip and actions fixed. X11 supplies the
+    // work area; a Wayland input popup has no global monitor coordinates.
+    if (contentHeight > rows * row) {
+        int limit = 720;
+        if (anchor) {
+            const auto &work = anchor->work;
+            const auto &caret = anchor->caret;
+            limit = int(std::floor((std::max(caret.top - work.top,
+                                              work.bottom - caret.bottom) - 2) / scale));
+        }
+        const int viewport = std::max(row, limit - header - padding);
+        f.maxScroll = std::max(0, contentHeight - viewport);
+        f.scroll = std::clamp(m.scroll, 0, f.maxScroll);
+        if (f.maxScroll && m.scroll < 0) {
+            for (int i = 0; i < n; ++i) {
+                if (m.main[i].index != m.highlight) continue;
+                const int k = rowAt(i);
+                const int y = std::accumulate(heights.begin(), heights.begin() + k, 0);
+                f.scroll = std::max(0, y + std::min(heights[k], viewport) - viewport);
+                break;
+            }
+        }
+        bodyH -= f.maxScroll;
+        f.body.h -= f.maxScroll;
+    }
     f.width = std::max(bodyW, f.strip.x + f.strip.w);
     f.height = header + bodyH;
     const int pixels = std::ceil(f.width * scale), lines = std::ceil(f.height * scale);
@@ -599,44 +700,61 @@ static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineA
         }
     }
     if (n) {
+        const int top = header + 5, bottom = top + bodyH - padding;
+        cairo_save(c);
+        if (f.maxScroll) {
+            cairo_rectangle(c, 0, top, bodyW, bottom - top);
+            cairo_clip(c);
+        }
         for (int i = 0; i < n; ++i) {
             auto &a = m.main[i];
             const int j = column(i);
             const int x = std::accumulate(widths.begin(), widths.begin() + j, 5);
-            const int y = header + 5 + rowAt(i) * row, w = widths[j];
+            const int k = rowAt(i);
+            const int y = std::accumulate(heights.begin(), heights.begin() + k, top - f.scroll);
+            const int h = heights[k], w = widths[j];
+            const int first = std::max(top, y), last = std::min(bottom, y + h);
+            if (first >= last) continue;
             const bool active = !m.focused && a.index == m.highlight;
             if (active) {
-                rounded(c, {x, y, w, row}, m.style.appearance.highlightRadius);
+                rounded(c, {x, y, w, h}, m.style.appearance.highlightRadius);
                 argb(c, p.selected);
                 cairo_fill_preserve(c);
                 stroke(c, p.activeBorder, appearance.borderWidth);
                 if ((p.mark >> 24) && !markWidth) {
                     argb(c, p.mark);
-                    line(c, x + 4, y + 7, x + 4, y + row - 7, 3);
+                    line(c, x + 4, y + 7, x + 4, y + h - 7, 3);
                 }
             }
             if (a.selectable)
-                f.targets.push_back({{x, y, w, row}, {RIME_PANEL_SELECT_MAIN, a.index}});
+                f.targets.push_back({{x, first, w, last - first}, {RIME_PANEL_SELECT_MAIN, a.index}});
             if (m.emoji) {
-                text.draw(c, {x, y, w, row}, a.text, font + 2, p.ink, true);
+                text.draw(c, {x, y, w, h}, a.text, font + 2, p.ink, true);
                 continue;
             }
             const int muted = active ? p.activeMuted : p.muted;
-            const int label = a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6;
+            const auto &cell = cells[i];
             int left = x + 10;
-            if (active && markWidth && markWidth + 17 + font <= w) {
-                text.draw(c, {left, y, markWidth, row}, appearance.markText, font, p.mark & 0xffffff);
-                left += markWidth;
+            if (cell.mark) {
+                text.draw(c, {left, y, cell.mark, row}, appearance.markText, font, p.mark & 0xffffff);
+                left += cell.mark;
             }
-            if (label && left + label + font + 7 <= x + w) {
-                text.draw(c, {left, y, label, row}, a.label, labelSize, active ? p.activeLabel : p.label);
-                left += label;
+            if (cell.label) {
+                labels.draw(c, {left, y, cell.label, row}, a.label, labelSize, active ? p.activeLabel : p.label);
+                left += cell.label;
             }
-            const int room = x + w - left - 7;
-            text.draw(c, {left, y, room, row}, a.text, font, active ? p.activeInk : p.ink);
-            left += text.measure(a.text, font) + 6;
+            words.draw(c, {left, y, cell.room, cell.height}, a.text, font, active ? p.activeInk : p.ink);
+            left += cell.natural + 6;
             if (left + commentSize < x + w - 6)
-                text.draw(c, {left, y, x + w - left - 6, row}, a.comment, commentSize, muted);
+                comments.draw(c, {left, y, x + w - left - 6, row}, a.comment, commentSize, muted);
+        }
+        cairo_restore(c);
+        if (f.maxScroll) {
+            const int view = bottom - top;
+            const int thumb = std::max(12, int(double(view) * view / contentHeight));
+            const int y = top + int((view - thumb) * (double(f.scroll) / f.maxScroll));
+            color(c, p.muted, .55);
+            line(c, bodyW - 3, y + 1, bodyW - 3, y + thumb - 1, 2);
         }
         int x = bodyW - buttons;
         const int y = footer ? header + bodyH - 36 : header + 5;

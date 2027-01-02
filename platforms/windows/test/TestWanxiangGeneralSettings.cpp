@@ -168,6 +168,18 @@ patch:
   for (const char* invalid : {"%d", "%", "%s%", "%s %s", "%200s"})
     assert(!behavior::ValidLabelFormat(invalid));
   assert(behavior::ValidLabelFormat("") && behavior::ValidLabelFormat("%s."));
+  std::wstring report = L"※ 生涯统计 · 效率仪表盘\n───────────────\u200b\n综合数据\r\n前端：万象\u200b";
+  const auto originalReport = report;
+  behavior::AbbreviateCandidate(report, 30);
+  assert(report == originalReport);
+  std::wstring single = L"abcde";
+  behavior::AbbreviateCandidate(single, 0);
+  assert(single == L"abcde");
+  behavior::AbbreviateCandidate(single, 3);
+  assert(single == L"ab...e");
+  std::wstring literal = L"abc\\ndef";
+  behavior::AbbreviateCandidate(literal, 3);
+  assert(literal == L"ab...f");
   assert(behavior::FormatLabel(L"%s.", L"1") == L"1.");
   assert(behavior::FormatLabel(L"%% [%s]", L"%s") == L"% [%s]");
   assert(behavior::FormatLabel(L"", L"1").empty());

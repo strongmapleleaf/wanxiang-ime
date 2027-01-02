@@ -154,6 +154,17 @@ patch:
   api->setup(&traits);
   api->deployer_initialize(nullptr);
 
+  // A valid shared style must not require any empty platform placeholders.
+  for (const char* os : {"windows", "macos", "linux"}) {
+    RimeConfig source{}, view{};
+    assert(api->config_load_string(&source, "style: {font_point: 17}"));
+    assert(wanxiang::ime::projectView(api, source, &view, os));
+    int point = 0;
+    assert(api->config_get_int(&view, "style/font_point", &point) && point == 17);
+    api->config_close(&view);
+    api->config_close(&source);
+  }
+
   // Capture the actual compiler output without a custom file, so the
   // clean-install rollback test cannot accidentally compare against a
   // stale personalized build after multiple saves in the same second.
@@ -196,6 +207,7 @@ patch:
   assert(api->config_get_int(&mac, "style/layout/margin_x", &number) && number == 10);
   assert(api->config_get_int(&mac, "style/layout/corner_radius", &number) && number == 0);
   assert(api->config_get_bool(&mac, "style/panel_shortcuts", &flag) && !flag);
+  assert(!api->config_get_bool(&other, "app_options/macos/com.example/ascii_mode", &flag));
   assert(!api->config_get_bool(&mac, "app_options/example.exe/full_shape", &flag));
   assert(api->config_get_bool(&mac, "app_options/com.example/ascii_mode", &flag) && flag);
   assert(api->config_get_int(&other, "style/font_point", &number) && number == 15);

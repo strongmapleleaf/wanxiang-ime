@@ -60,6 +60,15 @@ inline bool ParseNumber(const std::string& value, int maximum, int& output) {
   output = number;
   return true;
 }
+// A multi-line candidate is one selectable document. Shortening its whole
+// string before layout would discard all but the first one or two lines.
+inline void AbbreviateCandidate(std::wstring& text, int limit) {
+  if (limit <= 0 || text.size() <= static_cast<size_t>(limit) ||
+      text.find_first_of(L"\r\n") != std::wstring::npos)
+    return;
+  text.replace(static_cast<size_t>(limit) - 1, text.size() - limit, L"...");
+}
+
 // User-editable label formats cannot be arbitrary printf directives.
 inline bool ValidLabelFormat(const std::string& value) {
   if (value.size() > 64) return false;

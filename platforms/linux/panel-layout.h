@@ -28,6 +28,7 @@ struct Appearance {
     int radius = 11, highlightRadius = 7, borderWidth = 1;
     std::string markText;
     int verticalWidthPercent = 100;
+    std::string family, labelFamily, commentFamily;
 };
 
 struct Style {
@@ -60,6 +61,8 @@ struct Model {
     std::vector<std::string> groups;
     std::string code, tips;
     int caret = -1;
+    // A fresh snapshot reveals the highlighted row. Scrolling sets an explicit offset.
+    int scroll = -1;
     size_t columns = 1, highlight = 0, group = 0;
     bool previous = false, next = false, expanded = false, expandable = false;
     bool focused = false, emoji = false;
@@ -100,6 +103,7 @@ struct Frame {
     std::shared_ptr<cairo_surface_t> image;
     int width = 0, height = 0;
     int bandHeight = 0;
+    int scroll = 0, maxScroll = 0;
     Rect code{}, strip{}, body{};
     std::vector<Target> targets;
     std::optional<Command> hit(int x, int y) const;

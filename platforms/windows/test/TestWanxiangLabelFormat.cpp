@@ -13,6 +13,17 @@ static void Load(weasel::UIStyle& style, const std::string& yaml, bool initializ
 }
 
 int main() {
+  weasel::UIStyle defaults;
+  Load(defaults, "style: {font_point: 13}", true);
+  assert(defaults.enhanced_position && defaults.paging_on_scroll);
+  assert(defaults.max_width == 1400 && defaults.max_height == 2800);
+  assert(defaults.spacing == 18 && defaults.candidate_spacing == 15);
+  assert(defaults.candidate_abbreviate_length == 30);
+  Load(defaults, "style: {paging_on_scroll: false, enhanced_position: false, "
+                 "candidate_abbreviate_length: 0, layout: {max_width: 0}}", false);
+  assert(!defaults.enhanced_position && !defaults.paging_on_scroll);
+  assert(!defaults.max_width && !defaults.candidate_abbreviate_length);
+
   const std::string invalid[] = {"%d", "%n", "%s%s", "%s%", "%", "%200s", std::string(65, 'x')};
   for (const auto& format : invalid) {
     const auto quoted = "\"" + format + "\"";

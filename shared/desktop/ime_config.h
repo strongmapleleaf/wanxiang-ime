@@ -42,9 +42,20 @@ bool overlay(Api* api, RimeConfig* source, const std::string& from,
 template<class Api>
 bool projectView(Api* api, RimeConfig& source, RimeConfig* view, const std::string& os) {
   const auto platform = "platform/" + os;
-  bool ok = api->config_get_item(&source, "", view) &&
-            copyItem(api, &source, "app_options/" + os, view, "app_options") &&
-            overlay(api, &source, platform, view, "");
+  bool ok = api->config_get_item(&source, "", view);
+  // A shared theme need not declare any application exceptions. Never expose
+  // another platform's subtree as a set of application IDs in that case.
+  if (ok) {
+    RimeConfigIterator apps{};
+    const auto path = "app_options/" + os;
+    if (api->config_begin_map(&apps, &source, path.c_str())) {
+      api->config_end(&apps);
+      ok = copyItem(api, &source, path, view, "app_options");
+    } else {
+      ok = api->config_create_map(view, "app_options");
+    }
+  }
+  if (ok) ok = overlay(api, &source, platform, view, "");
   // Each native renderer can switch light/dark or preview an arbitrary preset.
   // Give every preset the same final platform layer without writing it back.
   RimeConfigIterator styles{}, themes{};

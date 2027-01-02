@@ -2,6 +2,24 @@
 
 Windows、macOS 和 Linux 安装包都使用前端仓库的 [wanxiang_ime.yaml](../shared/desktop/wanxiang_ime.yaml)。把修改写入用户目录的 `wanxiang_ime.custom.yaml`，然后重新部署。输入方案的 `wanxiang.custom.yaml` 继续管方案和词库。
 
+## 共用配置和平台默认值
+
+三端使用同一组配色、字号、横竖排、圆角、边框、编码显示和辅助候选设置。翻页按钮、表情按钮和面板快捷键也由公共 `style` 控制。字体按列表顺序回退。macOS 和 Linux 跳过 Windows 专用的码位范围，继续查找后面的普通字体。
+
+平台默认值由各端代码提供。旧补丁仍可使用，设置页保存时只覆盖对应平台的值。以下路径均写在 `patch` 下。
+
+| 适用范围 | 设置举例 | 补丁路径示例 |
+| --- | --- | --- |
+| 三端 | 翻页按钮、辅助栏位置 | `style/show_paging`、`style/auxiliary_alignment` |
+| Windows 和 macOS | 深色配色、文字竖排、单行候选长度 | `style/color_scheme_dark`、`style/candidate_abbreviate_length` |
+| Windows | 托盘图标、抗锯齿、行高与基线、定位 | `platform/windows/style/antialias_mode`、`platform/windows/style/layout/linespacing` |
+| macOS | 并击等待、菜单栏图标、行距、透明度 | `platform/macos/chord_duration`、`platform/macos/style/alpha` |
+| Linux | 单独覆盖万象面板的字号和排列 | `platform/linux/style/font_point`、`platform/linux/style/layout_type` |
+
+Windows 和 macOS 的单行候选缩写阈值默认为 30。包含换行的统计候选保留全文。Linux 万象候选窗按正文宽度换行并增加高度，超出可用空间后可以滚动查看。选择 Fcitx 系统候选窗时由系统或应用排版。
+
+macOS 的[内置应用规则](../platforms/macos/resources/app-options.yaml)仅在 Mac 打包时合入同一个 `wanxiang_ime.yaml`。例如要在终端允许行内编码，可以把 `app_options/macos/com.apple.Terminal/no_inline` 设为 `false`。
+
 ## 只改一端
 
 下面让三端默认使用莫兰迪绿，macOS 用 16 磅字并关闭面板快捷键，Linux 用 15 磅字，Windows 单独把窗口圆角设为 0。其他尺寸和颜色继续继承。

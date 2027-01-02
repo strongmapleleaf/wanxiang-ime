@@ -35,19 +35,23 @@ struct FrontendSettings: Equatable {
     FontRole(id: "preedit_", name: "预编辑文字"),
   ]
 
+  static let defaultCandidateFormat = "[label]  [candidate] [comment]"
+  static let defaultMargin: Double = 8
+  static let defaultLineSpacing: Double = 8
+  static let defaultPreeditSpacing: Double = 6
   static let geometry = [
     Number("style/layout/corner_radius", "窗口圆角", 7, 0...60),
     Number("style/layout/round_corner", "高亮圆角", 0, 0...60),
-    Number("style/layout/margin_x", "水平边距", -2, -12...40),
-    Number("style/layout/margin_y", "垂直边距", -2, -12...40),
-    Number("style/line_spacing", "候选行距", 5, 0...40),
-    Number("style/spacing", "编码与候选间距", 8, 0...40),
+    Number("style/layout/margin_x", "水平边距", defaultMargin, -12...40),
+    Number("style/layout/margin_y", "垂直边距", defaultMargin, -12...40),
+    Number("style/line_spacing", "候选行距", defaultLineSpacing, 0...40),
+    Number("style/spacing", "编码与候选间距", defaultPreeditSpacing, 0...40),
     Number("style/base_offset", "文字基线偏移", 0, -20...20),
     Number("style/shadow_size", "高亮阴影", 0, 0...30),
     Number("style/alpha", "窗口不透明度", 1, 0.2...1, step: 0.05),
   ]
 
-  static let maxLength = Number("style/candidate_abbreviate_length", "长候选最多显示的字数（0 不限制）", 0, 0...100)
+  static let maxLength = Number("style/candidate_abbreviate_length", "单行候选最多显示的字数（0 不限制）", 30, 0...100)
   static let verticalWidthKey = "style/vertical_width_percent"
   static let layoutKeys = [
     verticalWidthKey,
@@ -86,14 +90,14 @@ struct FrontendSettings: Equatable {
       "style/panel_shortcuts": .flag(true),
       "style/inline_candidate_anchor": .text("preedit_start"),
       "style/vertical_text_left_to_right": .flag(false),
-      "style/vertical_text_with_wrap": .flag(true),
+      "style/vertical_text_with_wrap": .flag(false),
       "style/preedit_type": .text("composition"),
       "style/ascii_tip_follow_cursor": .flag(false),
       "allow_schema_status_options": .flag(false),
       "style/layout/align_type": .text("center"),
       "style/vertical_auto_reverse": .flag(false),
       "status_options": .text(""),
-      "style/candidate_format": .text("[label]. [candidate] [comment]"),
+      "style/candidate_format": .text(defaultCandidateFormat),
       "style/status_message_type": .text("mix"),
       "style/font_face": .text("Avenir"),
       "keyboard_layout": .text("last"),

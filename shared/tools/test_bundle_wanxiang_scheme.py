@@ -103,7 +103,7 @@ class BundleValidationTest(unittest.TestCase):
                 manifests.append(manifest)
                 self.assertEqual(manifest["commit"], commit)
                 self.assertEqual(manifest["repository"], "amzxyz/rime-wanxiang")
-                self.assertIn("weasel.yaml", manifest["file_hashes"])
+                self.assertNotIn("weasel.yaml", manifest["file_hashes"])
                 self.assertIn("wanxiang_9key.schema.yaml", manifest["file_hashes"])
                 self.assertNotIn("user.yaml", manifest["file_hashes"])
                 self.assertNotIn("wanxiang.gram", manifest["file_hashes"])

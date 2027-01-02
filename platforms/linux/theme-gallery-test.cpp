@@ -40,7 +40,9 @@ int main(int argc, char **argv) {
     check(dir.isValid() && QDir(dir.path()).mkdir("build"), "temporary directory");
     QFile yaml(dir.filePath("build/wanxiang_ime.yaml"));
     check(yaml.open(QIODevice::WriteOnly), "theme file");
-    yaml.write("style: {color_scheme: capsule_mist}\n"
+    const QByteArray family("sans-serif");
+    yaml.write("style: {color_scheme: capsule_mist, font_face: \"Win:20:3f, " + family +
+               "\", label_font_face: \"" + family + "\", comment_font_face: \"Math:22:ff, " + family + "\"}\n"
                "preset_color_schemes:\n"
                "  capsule_mist: {back_color: 0x101010}\n"
                "  wechat: {back_color: 0x202020, style: {layout: {border_width: 3}}}\n");
@@ -48,6 +50,8 @@ int main(int argc, char **argv) {
     const auto directory = dir.path().toStdString();
     const auto appearances = panel::loadPreviewAppearances(directory);
     const auto &wechat = appearances.at(panel::themeIndex("wechat"));
+    check(wechat.family == family.toStdString() && wechat.labelFamily == wechat.family &&
+          wechat.commentFamily == wechat.family, "a code-point range suppressed fallback fonts");
     check(wechat.palette && wechat.palette->bg == 0x202020 && wechat.borderWidth == 3,
           "preview did not use the individual deployed theme");
     const auto active = panel::loadAppearance(directory, 0);

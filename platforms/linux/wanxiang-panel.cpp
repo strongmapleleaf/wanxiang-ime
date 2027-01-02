@@ -5,6 +5,7 @@
 
 #include <fcitx/inputpanel.h>
 #include <fcitx/userinterfacemanager.h>
+#include <algorithm>
 #include <utility>
 
 namespace fcitx::rime {
@@ -69,6 +70,7 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
             window = backend;
         }
         retry.reset();
+        const int scroll = frame.image && revision == s.revision ? frame.scroll : -1;
         if (revision != s.revision) pressed.reset();
         session = s.session_id;
         revision = s.revision;
@@ -77,6 +79,7 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
                                     *cfg.auxiliaryAlignment == AuxiliaryAlignment::End,
                                     *cfg.panelFont, engine.panelAppearance(),
                                     *cfg.showPaging, *cfg.showEmojiButton});
+        model.scroll = scroll;
         if (*cfg.panelMode == PanelMode::Compact && !model.focused) model.aux.clear();
         auto &panel = ic.inputPanel();
         if (!model.emoji) {
@@ -127,6 +130,15 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
         const auto down = std::exchange(pressed, {});
         if (p == Cancel) return;
         if (p == Previous || p == Next) {
+            if (frame.maxScroll) {
+                const int step = 3 * model.style.font;
+                model.scroll = std::clamp(frame.scroll + (p == Previous ? -step : step),
+                                          0, frame.maxScroll);
+                if (model.scroll != frame.scroll) {
+                    paint(*ic);
+                    return;
+                }
+            }
             if (p == Previous ? model.previous : model.next)
                 state->panelAction(p == Previous ? RIME_PANEL_PREVIOUS : RIME_PANEL_NEXT, 0, revision);
             return;

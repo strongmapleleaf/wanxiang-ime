@@ -68,10 +68,10 @@ final class SquirrelTheme {
   private(set) var hilitedCornerRadius: CGFloat = 0
   private(set) var surroundingExtraExpansion: CGFloat = 0
   private(set) var shadowSize: CGFloat = 0
-  private(set) var borderWidth: CGFloat = 0
-  private(set) var borderHeight: CGFloat = 0
-  private(set) var linespace: CGFloat = 0
-  private(set) var preeditLinespace: CGFloat = 0
+  private(set) var borderWidth: CGFloat = CGFloat(FrontendSettings.defaultMargin)
+  private(set) var borderHeight: CGFloat = CGFloat(FrontendSettings.defaultMargin)
+  private(set) var linespace: CGFloat = CGFloat(FrontendSettings.defaultLineSpacing)
+  private(set) var preeditLinespace: CGFloat = CGFloat(FrontendSettings.defaultPreeditSpacing)
   private(set) var baseOffset: CGFloat = 0
   private(set) var alpha: CGFloat = 1
 
@@ -103,16 +103,16 @@ final class SquirrelTheme {
   private(set) var inlineAnchor = "preedit_start"
   private(set) var fullscreen = false
   private(set) var verticalLeftToRight = false
-  private(set) var verticalWrap = true
+  private(set) var verticalWrap = false
   private(set) var preeditType = "composition"
   private(set) var statusAtPointer = false
   private(set) var autoReverse = false
-  private(set) var maximumLength = 0
+  private(set) var maximumLength = Int(FrontendSettings.maxLength.defaultValue)
   private var alignment = "center"
 
   func displayCandidate(_ value: String) -> String {
     guard maximumLength > 0, let end = value.index(value.startIndex, offsetBy: maximumLength, limitedBy: value.endIndex),
-          end != value.endIndex else { return value }
+          end != value.endIndex, !value.contains(where: \.isNewline) else { return value }
     return String(value[..<end]) + "…"
   }
 
@@ -135,7 +135,7 @@ final class SquirrelTheme {
   private var commentFontSize: CGFloat?
   private var preeditFontSize: CGFloat?
 
-  private var _candidateFormat = "[label]. [candidate] [comment]"
+  private var _candidateFormat = FrontendSettings.defaultCandidateFormat
   private(set) var statusMessageType: StatusMessageType = .mix
 
   private var defaultFont: NSFont {

@@ -64,7 +64,11 @@ def stage(project, sdk, scheme, app, version):
     manifest["files"] = len(packaged)
     manifest["source_zip_sha256"] = manifest.pop("sha256")
     (resources / "wanxiang-scheme-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    shutil.copy2(project / "../../shared/desktop/wanxiang_ime.yaml", shared)
+    # Keep the rules in the base document so Rime applies app_options/macos
+    # patches (including deletions) exactly once, before loading the view.
+    desktop_config = (project / "../../shared/desktop/wanxiang_ime.yaml").read_bytes()
+    app_options = (project / "resources/app-options.yaml").read_bytes()
+    (shared / "wanxiang_ime.yaml").write_bytes(desktop_config.rstrip() + b"\n\n" + app_options)
 
 
 

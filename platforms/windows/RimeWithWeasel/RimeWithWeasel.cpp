@@ -1635,8 +1635,7 @@ void LoadWeaselUIStyle(RimeConfig* config,
                style.display_tray_icon);
   _RimeGetBool(config, "style/ascii_tip_follow_cursor", initialize,
                style.ascii_tip_follow_cursor);
-  _RimeGetBool(config, "style/paging_on_scroll", initialize,
-               style.paging_on_scroll);
+  _RimeGetBool(config, "style/paging_on_scroll", false, style.paging_on_scroll);
   _RimeGetBool(config, "style/click_to_capture", initialize,
                style.click_to_capture, true, false);
   _RimeGetBool(config, "style/vertical_text_left_to_right", false,
@@ -1752,9 +1751,7 @@ void LoadWeaselUIStyle(RimeConfig* config,
   style.margin_x = scale * max(style.hilite_padding_x, abs(style.margin_x));
   scale = style.margin_y < 0 ? -1 : 1;
   style.margin_y = scale * max(style.hilite_padding_y, abs(style.margin_y));
-  // get enhanced_position
-  _RimeGetBool(config, "style/enhanced_position", initialize,
-               style.enhanced_position, true, false);
+  _RimeGetBool(config, "style/enhanced_position", false, style.enhanced_position);
   // get color scheme
   const int BUF_SIZE = 255;
   char buffer[BUF_SIZE + 1] = {0};

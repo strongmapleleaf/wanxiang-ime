@@ -133,6 +133,76 @@ void checkPanelPreedit() {
     }
 }
 
+void checkParagraphs() {
+    Model m;
+    m.main = {{"统计", "1", "", 7}};
+    m.highlight = 7;
+    const auto single = render(m, 1920, 1);
+    m.main[0].text = "统计\\n分布";
+    check(render(m, 1920, 1).height == single.height, "literal backslash became a break");
+    for (const char *sep : {"\n", "\r\n", "\r"}) {
+        m.main[0].text = std::string("统计") + sep + "分布";
+        auto f = render(m, 1920, 1);
+        checkFrame(f);
+        check(f.targets.front().rect.h > single.targets.front().rect.h &&
+              f.width <= single.width + 12, "hard break measured as one line");
+    }
+
+    m.main[0].text = std::string(120, 'w');
+    const auto wrapped = render(m, 1920, 1);
+    checkFrame(wrapped);
+    check(wrapped.width < 800 && wrapped.height > single.height &&
+          render(m, 270, 1).height > wrapped.height, "long word failed to wrap");
+
+    m.main[0].text = "※ 生涯统计 · 效率仪表盘\n───────────────\u200b\n📊 综合数据";
+    for (int i = 0; i < 18; ++i) m.main[0].text += "\n  首选:96.8%  次选:2.5%\u200b";
+    m.main[0].text += "\n◉ 前端：万象输入法（Linux）";
+    const auto report = m.main[0].text;
+    for (bool vertical : {false, true}) {
+        m.style.vertical = vertical;
+        m.scroll = 0;
+        auto full = render(m, 1920, 1);
+        checkFrame(full);
+        check(full.width < 700 && full.height > 22 * m.style.font && !full.maxScroll,
+              "report did not grow to its content");
+        m.code = "/tj";
+        m.tips = "提示";
+        const PopupAnchor anchor{{0, 0, 1280, 720}, {140, 340, 141, 368}, {}, true};
+        auto first = renderPopup(m, 640, 2., anchor);
+        checkFrame(first);
+        check(first.maxScroll > 0 && first.scroll == 0 && first.window.h <= 352,
+              "report does not fit the available space");
+        m.scroll = first.maxScroll + 20;
+        auto last = renderPopup(m, 640, 2., anchor);
+        checkFrame(last);
+        check(last.scroll == first.maxScroll && first.height == last.height &&
+              last.code.y == first.code.y && last.strip.y == first.strip.y,
+              "scroll moved the header");
+        const auto area = last.targets.front().rect;
+        check(last.hit(area.x + 6, area.y + area.h - 1) == Command{RIME_PANEL_SELECT_MAIN, 7} &&
+              !last.hit(area.x + 6, area.y + area.h) && m.main[0].text == report,
+              "scrolled text changed the candidate or covered the controls");
+        m.code.clear();
+        m.tips.clear();
+    }
+    m.columns = 3;
+    m.main.push_back({"下一项", "2", "", 8});
+    m.highlight = 8;
+    m.scroll = -1;
+    auto selected = render(m, 260, 1);
+    checkFrame(selected);
+    check(selected.maxScroll && selected.scroll == selected.maxScroll &&
+          count(selected, RIME_PANEL_SELECT_MAIN) == 2,
+          "keyboard selection below a tall report is invisible");
+    m.scroll = 0;
+    m.main = {{"甲", "1", "", 0}, {"乙\n第二行\n第三行", "2", "注", 1}, {"丙", "3", "", 2}};
+    auto f = render(m, 420, 1.25);
+    checkFrame(f);
+    const auto a = f.targets[0].rect, b = f.targets[1].rect, c = f.targets[2].rect;
+    check(a.h == c.h && b.h > a.h && a.y + a.h == b.y && b.y + b.h == c.y,
+          "tall row shifted unrelated hit targets");
+}
+
 void checkThemeDetails() {
     auto m = preview({});
     auto &appearance = m.style.appearance;
@@ -240,6 +310,7 @@ int main() {
     checkFonts();
     checkThemeDetails();
     checkPanelPreedit();
+    checkParagraphs();
     checkInlinePlacement();
     for (int theme = 0; theme < 6; ++theme) {
         for (int scale : {1, 2}) {

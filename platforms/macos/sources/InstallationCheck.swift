@@ -438,6 +438,13 @@ enum InstallationCheck {
     try require(defaults.getBool("style/show_paging") == false && defaults.getBool("style/show_emoji_button") == true,
                 "default buttons in deployed settings")
     let ids = defaults.colorSchemes().map(\.id)
+    try require(ids.filter { $0 == "native" }.count == 1, "one built-in macOS system palette")
+    let baseTheme = SquirrelTheme()
+    baseTheme.load(config: defaults, dark: false)
+    try require(baseTheme.linespace == 8 && baseTheme.preeditLinespace == 6 &&
+                baseTheme.candidateFormat == "[label]  [candidate] [comment]" &&
+                !baseTheme.verticalWrap && baseTheme.displayCandidate(String(repeating: "字", count: 31)).hasSuffix("…"),
+                "macOS defaults apply without a platform section")
     try require(defaults.getString("style/color_scheme") == "capsule_morandi" &&
                 defaults.getString("style/color_scheme_dark") == "win11_dark" &&
                 ids.count >= 51 && Set(ids).count == ids.count &&
@@ -613,6 +620,8 @@ enum InstallationCheck {
                 theme.hoverType == "hilite" && theme.scrollBehavior == "candidate" &&
                 theme.displayCandidate("👩‍💻万象") == "👩‍💻万…" && theme.displayCandidate("万象") == "万象",
                 "personal values take precedence over preset font and layout without splitting emoji")
+    let report = "统计\n综合数据\r\n首选与次选"
+    try require(theme.displayCandidate(report) == report, "multi-line candidates keep all paragraphs")
     try require(theme.minimumListWidth == 311, "stacked minimum scales with personal font and width")
     let sample = SquirrelView(frame: NSRect(x: 0, y: 0, width: 500, height: 180))
     sample.lightTheme = theme

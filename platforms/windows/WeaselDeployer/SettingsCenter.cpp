@@ -3400,7 +3400,7 @@ class SettingsCenter {
         UpdateChrome();
       };
       Add(input, kMargin + width - col, y, duration ? col : col - reset - 8, 32);
-      if (!duration) SetTip(input, L"0 不限制候选文字长度");
+      if (!duration) SetTip(input, L"0 不限制长度，多行候选始终完整保留");
     }
     if (!duration) {
       const auto button = IconButton(Glyph::Refresh, L"", kMargin + width - reset, y, reset, 32,
@@ -3500,7 +3500,7 @@ class SettingsCenter {
          {"%s)", L"1)"}, {"%s、", L"1、"}, {"", L"不显示"}}, width, y);
     BehaviorChoice("preedit_type", L"预编辑显示内容",
         {{"composition", L"编码"}, {"preview", L"预览"}, {"preview_all", L"完整预览"}}, width, y);
-    GeneralNumber(L"候选文字最大显示长度", false, width, y);
+    GeneralNumber(L"单行候选最大显示长度", false, width, y);
   }
 
   void BuildGeneral(int width, int& y) {

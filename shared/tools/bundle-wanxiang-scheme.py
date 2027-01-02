@@ -33,7 +33,7 @@ def allowed(name):
     if name.endswith(".custom.yaml") or p.name in {"user.yaml", "installation.yaml"}:
         return False
     if len(p.parts) == 1:
-        return p.suffix == ".yaml"
+        return p.suffix == ".yaml" and p.name.casefold() != "weasel.yaml"
     return p.parts[0] in {"dicts", "data", "lua"} and (
         p.suffix in {".yaml", ".lua", ".txt", ".json"} or name == "lua/data/charset.reverse.bin")
 
