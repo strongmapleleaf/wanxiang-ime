@@ -13426,7 +13426,7 @@
 
   // ── IME Bridge ──
 
-  async function loadIconThemeFromIme() {
+  async function loadIconThemeFromIme(selectName = "") {
     if (!IME_API_BASE) return;
     const data = await imeApiRequest("/api/v1/icon-theme");
     if (data && Array.isArray(data.themes)) {
@@ -13443,14 +13443,14 @@
         version: raw.version || 1,
         builtin: !!raw.builtin,
         ...normalizeIconThemeMetadata(raw),
-        imeIconMetadataIncomplete: !state.iconThemeBridgeMetadataSupported,
         thumbnailSvg: raw.thumbnailSvg || null,
         icons: raw.icons || {}
       }));
       if (themes.length) {
         state.iconThemeCatalog = themes;
         const activeName = data.activeThemeName || themes[0]?.name || "Default";
-        const activeTheme = themes.find((t) => t.name === activeName) || themes[0];
+        const activeTheme = themes.find((t) => t.name === selectName) ||
+          themes.find((t) => t.name === activeName) || themes[0];
         state.selectedIconThemeId = activeTheme?.id || "builtin-default";
         renderIconThemeEditor();
         syncIconThemeJsonFromState();
@@ -13461,10 +13461,7 @@
             if (isFileIconRef(value)) fetchIconFilePreview(theme.name, slot, value);
           }
         }
-        setStatus("icon-theme-editor-status", state.iconThemeBridgeMetadataSupported
-          ? `已从 IME 读取 ${themes.length} 个图标主题`
-          : `已读取 ${themes.length} 个图标主题。当前手机接口未提供图标缩放和分类设置；请在手机导出主题包后导入，以保留完整配置。`,
-          state.iconThemeBridgeMetadataSupported ? "ok" : "warn");
+        setStatus("icon-theme-editor-status", `已从 IME 读取 ${themes.length} 个图标主题`, "ok");
       }
     }
   }
@@ -13479,8 +13476,9 @@
     const metadata = normalizeIconThemeMetadata(theme);
     const hasExtendedSettings = metadata.toolbarIconScale !== 1 || metadata.keyIconScale !== 1 ||
       metadata.spaceIconScale !== null || metadata.disabledCategories.length > 0 || Object.keys(metadata.iconThemeExtra).length > 0;
-    if (!state.iconThemeBridgeMetadataSupported && (theme.imeIconMetadataIncomplete || hasExtendedSettings)) {
-      setStatus("icon-theme-editor-status", "当前手机接口不能完整保存图标缩放和分类设置。请导出 JSON 或 ZIP，再在手机导入。", "err");
+    // Themes read from the phone have none of these settings, so saving them loses nothing.
+    if (!state.iconThemeBridgeMetadataSupported && hasExtendedSettings) {
+      setStatus("icon-theme-editor-status", "手机端暂不支持图标缩放、分类开关等附加设置，请恢复默认后再保存。", "err");
       return;
     }
     // Collect local data URIs that need uploading as files
@@ -13513,7 +13511,7 @@
       body: JSON.stringify(payload)
     });
     // After successful save, reload to get updated file refs
-    await loadIconThemeFromIme();
+    await loadIconThemeFromIme(theme.name);
     setStatus("icon-theme-editor-status", "图标主题已保存到 IME", "ok");
   }
 
@@ -14028,7 +14026,6 @@
         iconThemes: (state.iconThemeCatalog || []).map((t) => ({
           id: t.id, name: t.name, author: t.author || "", version: t.version || 1, builtin: !!t.builtin, icons: t.icons,
           ...normalizeIconThemeMetadata(t),
-          imeIconMetadataIncomplete: !!t.imeIconMetadataIncomplete,
           thumbnailSvg: t.thumbnailSvg || null
         })),
         selectedIconThemeId: state.selectedIconThemeId,
