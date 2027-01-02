@@ -158,6 +158,7 @@ void checkParagraphs() {
     for (int i = 0; i < 18; ++i) m.main[0].text += "\n  首选:96.8%  次选:2.5%\u200b";
     m.main[0].text += "\n◉ 前端：万象输入法（Linux）";
     const auto report = m.main[0].text;
+    const PopupAnchor anchor{{0, 0, 1280, 720}, {140, 340, 141, 368}, {}, true};
     for (bool vertical : {false, true}) {
         m.style.vertical = vertical;
         m.scroll = 0;
@@ -167,7 +168,6 @@ void checkParagraphs() {
               "report did not grow to its content");
         m.code = "/tj";
         m.tips = "提示";
-        const PopupAnchor anchor{{0, 0, 1280, 720}, {140, 340, 141, 368}, {}, true};
         auto first = renderPopup(m, 640, 2., anchor);
         checkFrame(first);
         check(first.maxScroll > 0 && first.scroll == 0 && first.window.h <= 352,
@@ -185,11 +185,14 @@ void checkParagraphs() {
         m.code.clear();
         m.tips.clear();
     }
+    // Limit the viewport explicitly. With a compact font the report and the
+    // next row can both fit within the default 720 px, leaving nothing to scroll.
+    m.style.vertical = true;
     m.columns = 3;
     m.main.push_back({"下一项", "2", "", 8});
     m.highlight = 8;
     m.scroll = -1;
-    auto selected = render(m, 260, 1);
+    auto selected = renderPopup(m, 260, 1., anchor);
     checkFrame(selected);
     check(selected.maxScroll && selected.scroll == selected.maxScroll &&
           count(selected, RIME_PANEL_SELECT_MAIN) == 2,

@@ -113,7 +113,8 @@ jobs:
         run: |
           case "$PACKAGE_FORMAT" in
             arch)
-              pacman -Syu --needed --noconfirm git cmake ninja boost fcitx5 \
+              # Pango needs a real font for the candidate layout tests in a bare Arch image.
+              pacman -Syu --needed --noconfirm git cmake ninja boost fcitx5 wqy-microhei \
                 cairo pango libxcb wayland qt6-base qt6-svg leveldb marisa yaml-cpp python-yaml curl libsecret libxml2 pkgconf
               ;;
             DEB)
