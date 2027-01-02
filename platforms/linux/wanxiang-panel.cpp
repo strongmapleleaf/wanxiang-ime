@@ -3,7 +3,10 @@
 #include "panel-window.h"
 #include "rimeengine.h"
 
+#include <fcitx/addoninfo.h>
+#include <fcitx/addonmanager.h>
 #include <fcitx/inputpanel.h>
+#include <fcitx/userinterface.h>
 #include <fcitx/userinterfacemanager.h>
 #include <utility>
 
@@ -56,6 +59,25 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
         retry.reset();
     }
 
+    // Fcitx stops updating its own UI once our callback is installed, so a
+    // candidate window or input method bubble already on screen would stay there.
+    // The caller has reset the panel and not set its candidates yet: show the
+    // UI an empty panel, then put the text back for the fallback.
+    void dismissHost(InputContext &ic) {
+        auto &instance = *engine.instance();
+        auto *ui = dynamic_cast<UserInterface *>(instance.addonManager().addon(instance.currentUI()));
+        if (!ui || !ui->addonInfo() || ui->addonInfo()->uiType() != UIType::PhyscialKeyboard) return;
+        auto &panel = ic.inputPanel();
+        const Text preedit = panel.preedit(), up = panel.auxUp(), down = panel.auxDown();
+        panel.setPreedit({});
+        panel.setAuxUp({});
+        panel.setAuxDown({});
+        ui->update(UserInterfaceComponent::InputPanel, &ic);
+        panel.setPreedit(preedit);
+        panel.setAuxUp(up);
+        panel.setAuxDown(down);
+    }
+
     void update(InputContext &ic, const RimePanelSnapshot &s) {
         auto *backend = choose(ic);
         if (!backend || !(s.num_candidates || s.num_aux || s.num_tips)) {
@@ -69,6 +91,7 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
             window = backend;
         }
         retry.reset();
+        if (!frame.image) dismissHost(ic);
         if (revision != s.revision) pressed.reset();
         session = s.session_id;
         revision = s.revision;
