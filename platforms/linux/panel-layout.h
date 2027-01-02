@@ -106,6 +106,36 @@ struct Frame {
     Rect window{}; // Device pixels, only for explicitly positioned popups.
 };
 
+// Turns the vertical scrolling of one wl_pointer frame into pages. A touchpad
+// sends many small distances, a wheel one notch with its distance. Step is the
+// distance libinput reports for a notch, so both page at the X11 rate.
+class Scroll {
+public:
+    static constexpr double Step = 15;
+    void distance(double value) { moved += value; }
+    void notch(int count) { notches += count; }
+    void stop() { rest = 0; }
+    // Positive pages go forward. The remainder waits for the next frame.
+    int finish() {
+        int pages = notches;
+        if (pages) {
+            rest = 0;
+        } else {
+            if (rest * moved < 0) rest = 0;
+            rest += moved;
+            pages = int(rest / Step);
+            rest -= pages * Step;
+        }
+        moved = 0;
+        notches = 0;
+        return pages;
+    }
+
+private:
+    double rest = 0, moved = 0;
+    int notches = 0;
+};
+
 Frame render(const Model &, int maxWidth, double scale, int inlineAdvance = 0);
 // Without a global anchor the compositor places the popup at the cursor.
 Frame renderPopup(const Model &, int maxWidth, double scale,

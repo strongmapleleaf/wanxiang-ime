@@ -203,6 +203,27 @@ void checkFonts() {
     m.style.family = "Wanxiang missing font";
     checkFrame(render(m, 450, 1.25));
 }
+
+void checkScroll() {
+    Scroll s;
+    const auto frame = [&](double distance, int notches = 0) {
+        s.distance(distance);
+        s.notch(notches);
+        return s.finish();
+    };
+    check(frame(15, 1) == 1 && frame(-10, -1) == -1 && frame(30, 2) == 2, "one page per notch");
+    int pages = 0;
+    for (int i = 0; i < 20; ++i) pages += frame(1.5);
+    check(pages == 2, "touchpad distance per page");
+    check(!frame(14) && !frame(-14) && frame(-1) == -1, "reversing keeps the old distance");
+    check(!frame(14), "short swipe");
+    s.stop();
+    check(!frame(14), "a finished swipe leaks into the next one");
+    s.stop();
+    // High resolution wheels may report fractions before the whole notch.
+    for (int i = 0; i < 3; ++i) check(!frame(3.75), "partial notch");
+    check(frame(3.75, 1) == 1 && !frame(14), "notch counted twice");
+}
 } // namespace
 
 static void checkControls() {
@@ -237,6 +258,7 @@ static void checkControls() {
 
 int main() {
     checkControls();
+    checkScroll();
     checkFonts();
     checkThemeDetails();
     checkPanelPreedit();

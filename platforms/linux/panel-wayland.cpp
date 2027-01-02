@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -73,6 +74,7 @@ struct Seat {
     Dispatch dispatch;
     int x = 0, y = 0;
     bool over = false;
+    Scroll scroll;
 
     Seat(wl_seat *s, wl_surface *&target, Dispatch fn)
         : seat(s), surface(target), dispatch(std::move(fn)) {
@@ -88,6 +90,7 @@ struct Seat {
     void setPointer(bool enabled) {
         if (enabled == bool(pointer)) return;
         over = false;
+        scroll = {};
         if (!enabled) {
             wl_pointer_release(pointer);
             pointer = nullptr;
@@ -98,6 +101,7 @@ struct Seat {
             [](void *p, wl_pointer *, uint32_t, wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
                 auto &self = *static_cast<Seat *>(p);
                 self.over = s && s == self.surface;
+                self.scroll = {};
                 self.x = wl_fixed_to_int(x);
                 self.y = wl_fixed_to_int(y);
             },
@@ -122,13 +126,24 @@ struct Seat {
             },
             [](void *p, wl_pointer *, uint32_t, uint32_t axis, wl_fixed_t value) {
                 auto &self = *static_cast<Seat *>(p);
-                if (self.over && axis == WL_POINTER_AXIS_VERTICAL_SCROLL && value)
-                    self.dispatch(value > 0 ? Pointer::Next : Pointer::Previous, self.x, self.y);
+                if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
+                    self.scroll.distance(wl_fixed_to_double(value));
             },
-            [](void *, wl_pointer *) {},
+            [](void *p, wl_pointer *) {
+                auto &self = *static_cast<Seat *>(p);
+                const int pages = self.scroll.finish();
+                // Turning a page can hide the panel.
+                for (int i = std::abs(pages); i && self.over; --i)
+                    self.dispatch(pages > 0 ? Pointer::Next : Pointer::Previous, self.x, self.y);
+            },
             [](void *, wl_pointer *, uint32_t) {},
-            [](void *, wl_pointer *, uint32_t, uint32_t) {},
-            [](void *, wl_pointer *, uint32_t, int32_t) {}
+            [](void *p, wl_pointer *, uint32_t, uint32_t axis) {
+                if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) static_cast<Seat *>(p)->scroll.stop();
+            },
+            [](void *p, wl_pointer *, uint32_t axis, int32_t count) {
+                if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
+                    static_cast<Seat *>(p)->scroll.notch(count);
+            }
         };
         pointer = wl_seat_get_pointer(seat);
         if (pointer) wl_pointer_add_listener(pointer, &events, this);
